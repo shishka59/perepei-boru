@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ПЕРЕПЕЙ БОРЮ — Наливай или проиграешь!</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="drunk-viewport" class="drunk-viewport">
+    <!-- Фоновый золотой зал (оригинальное фото) -->
+    <div class="room-bg" id="room-bg">
+      <div class="chandelier-glow"></div>
+      <div class="dust-layer" id="dust-layer"></div>
+      <div class="room-vignette"></div>
+    </div>
+
+    <!-- Верхнее табло: БОРЯ vs ТЫ (как в референсе 14/22 | 10/14, в стиле кремлёвского барокко) -->
+    <header class="hud-header">
+      <div class="fighter-panel borya-panel" id="borya-hud">
+        <div class="fighter-top">
+          <span class="fighter-badge">ПРЕЗИДЕНТ ЗАСТОЛЬЯ</span>
+          <span class="fighter-status" id="borya-rank">Трезв, работает с документами</span>
+        </div>
+        <div class="fighter-score-row">
+          <div class="fighter-name">БОРЯ</div>
+          <div class="fighter-numbers">
+            <span id="borya-cur" class="score-cur">0</span>
+            <span class="score-sep">/</span>
+            <span id="borya-max" class="score-max">22</span>
+            <span class="promille-unit">‰</span>
+          </div>
+        </div>
+        <div class="meter-track">
+          <div class="meter-fill borya-fill" id="borya-bar" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Центральный гербовый индикатор раунда и ставок -->
+      <div class="center-round-plaque">
+        <div class="round-title" id="round-label">РАУНД 1</div>
+        <div class="stakes-pill" id="stakes-pill">
+          <span class="vodka-tag" id="vodka-dmg-tag">ВОДКА: +5 ‰</span>
+          <span class="dot-sep">•</span>
+          <span class="water-tag">2× МИНЕРАЛКА: 0 ‰</span>
+        </div>
+        <div class="audio-controls">
+          <button id="btn-mute" class="mini-btn" title="Звук Вкл/Выкл">🔊 Звук</button>
+          <button id="btn-music" class="mini-btn" title="Застольный бит 90-х">🪗 Музыка</button>
+          <button id="btn-rules" class="mini-btn" title="Правила застолья">📜 Правила</button>
+        </div>
+      </div>
+
+      <div class="fighter-panel player-panel" id="player-hud">
+        <div class="fighter-top">
+          <span class="fighter-status" id="player-rank">Трезвый как стёклышко</span>
+          <span class="fighter-badge">ГОСТЬ РЕЗИДЕНЦИИ</span>
+        </div>
+        <div class="fighter-score-row player-score-row">
+          <div class="fighter-numbers">
+            <span id="player-cur" class="score-cur">0</span>
+            <span class="score-sep">/</span>
+            <span id="player-max" class="score-max">14</span>
+            <span class="promille-unit">‰</span>
+          </div>
+          <div class="fighter-name">ТЫ</div>
+        </div>
+        <div class="meter-track">
+          <div class="meter-fill player-fill" id="player-bar" style="width: 0%"></div>
+        </div>
+        <div class="shield-indicator hidden" id="shield-badge">🛡️ Защищён Конституцией 1993 (иммунитет на ход)</div>
+      </div>
+    </header>
+
+    <!-- Главная сцена: Борис Ельцин + Реплики + Стол с 3 советскими хрустальными рюмками -->
+    <main class="stage-area">
+      <!-- Видео-канвас с живыми реакциями Бориса Ельцина -->
+      <div class="borya-stage-wrap" id="borya-stage-wrap">
+        <canvas id="borya-canvas" width="540" height="640"></canvas>
+
+        <!-- Мемный субтитр-плашка поверх Бори (как в видео: ПРИНИМАЮ РЕШЕНИЕ / АЛЬТЕРНАТИВЫ ЕЛЬЦИНУ НЕТ) -->
+        <div class="meme-caption hidden" id="meme-caption">
+          <span class="caption-top" id="caption-top">ПРИНИМАЮ</span>
+          <span class="caption-bottom" id="caption-bottom">РЕШЕНИЕ</span>
+        </div>
+      </div>
+
+      <!-- Баннер чьего хода / события -->
+      <div class="turn-banner" id="turn-banner">
+        <span id="turn-banner-text">Наливаем три хрустальные рюмки...</span>
+      </div>
+
+      <!-- Фотореалистичный дубовый стол с закусками, графином и 3 советскими хрустальными рюмками -->
+      <div class="table-zone">
+        <img src="assets/feast_table.png" alt="Праздничный стол" class="feast-table-img" draggable="false" />
+
+        <!-- Три советские хрустальные рюмки на бордовой дорожке -->
+        <div class="glasses-row" id="glasses-row">
+          <div class="glass-slot" data-index="0" id="glass-slot-0">
+            <div class="glass-qmark" id="qmark-0">?</div>
+            <div class="glass-peek-tag hidden" id="peek-0"></div>
+            <div class="glass-visual-wrap" id="glass-wrap-0">
+              <div class="flame-fx hidden" id="flame-0"></div>
+              <div class="bubbles-fx hidden" id="bubbles-0"></div>
+              <img src="assets/crystal_glass.png" alt="Хрустальная рюмка 1" class="crystal-glass-img" draggable="false" />
+            </div>
+            <div class="coaster-ring"></div>
+            <div class="glass-prob" id="prob-0">33% водка</div>
+          </div>
+
+          <div class="glass-slot" data-index="1" id="glass-slot-1">
+            <div class="glass-qmark" id="qmark-1">?</div>
+            <div class="glass-peek-tag hidden" id="peek-1"></div>
+            <div class="glass-visual-wrap" id="glass-wrap-1">
+              <div class="flame-fx hidden" id="flame-1"></div>
+              <div class="bubbles-fx hidden" id="bubbles-1"></div>
+              <img src="assets/crystal_glass.png" alt="Хрустальная рюмка 2" class="crystal-glass-img" draggable="false" />
+            </div>
+            <div class="coaster-ring"></div>
+            <div class="glass-prob" id="prob-1">33% водка</div>
+          </div>
+
+          <div class="glass-slot" data-index="2" id="glass-slot-2">
+            <div class="glass-qmark" id="qmark-2">?</div>
+            <div class="glass-peek-tag hidden" id="peek-2"></div>
+            <div class="glass-visual-wrap" id="glass-wrap-2">
+              <div class="flame-fx hidden" id="flame-2"></div>
+              <div class="bubbles-fx hidden" id="bubbles-2"></div>
+              <img src="assets/crystal_glass.png" alt="Хрустальная рюмка 3" class="crystal-glass-img" draggable="false" />
+            </div>
+            <div class="coaster-ring"></div>
+            <div class="glass-prob" id="prob-2">33% водка</div>
+          </div>
+        </div>
+
+        <!-- Анимация выпивания рюмки игроком от первого лица -->
+        <div class="fp-drink-overlay hidden" id="fp-drink-overlay">
+          <img src="assets/crystal_glass.png" alt="Выпиваем" class="fp-glass-img" id="fp-glass-img" />
+        </div>
+
+        <!-- Анимация применения предмета на столе -->
+        <div class="active-prop-fx hidden" id="active-prop-fx">
+          <img src="assets/item_lighter.png" alt="Предмет" id="active-prop-img" />
+        </div>
+      </div>
+    </main>
+
+    <!-- Нижняя панель арсенала: Предметы на столе (слева) и Карты Указов 90-х (справа) -->
+    <footer class="arsenal-bar">
+      <div class="items-tray">
+        <div class="tray-label">ПРЕДМЕТЫ ЗАСТОЛЬЯ</div>
+        <div class="items-grid" id="items-grid">
+          <button class="prop-btn" id="item-lighter" data-item="lighter">
+            <img src="assets/item_lighter.png" alt="Зажигалка" />
+            <div class="prop-info">
+              <span class="prop-name">Зажигалка</span>
+              <span class="prop-desc">Поджечь рюмку (водка горит!)</span>
+            </div>
+            <span class="prop-count" id="cnt-lighter">1</span>
+          </button>
+
+          <button class="prop-btn" id="item-pickle" data-item="pickle">
+            <img src="assets/item_pickle.png" alt="Огурчик" />
+            <div class="prop-info">
+              <span class="prop-name">Огурчик</span>
+              <span class="prop-desc">Закусить: −4 ‰ (лимит −1)</span>
+            </div>
+            <span class="prop-count" id="cnt-pickle">1</span>
+          </button>
+
+          <button class="prop-btn" id="item-bell" data-item="bell">
+            <img src="assets/item_bell.png" alt="Колокольчик" />
+            <div class="prop-info">
+              <span class="prop-name">Колокольчик</span>
+              <span class="prop-desc">Боря пьёт 2 рюмки подряд!</span>
+            </div>
+            <span class="prop-count" id="cnt-bell">1</span>
+          </button>
+
+          <button class="prop-btn" id="item-gavel" data-item="gavel">
+            <img src="assets/item_gavel.png" alt="Молоток" />
+            <div class="prop-info">
+              <span class="prop-name">Молоток</span>
+              <span class="prop-desc">«До свидания!» — сменить рюмки</span>
+            </div>
+            <span class="prop-count" id="cnt-gavel">1</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="cards-tray">
+        <div class="tray-label">КОЗЫРИ 90-Х</div>
+        <div class="cards-hand" id="cards-hand">
+          <!-- Генерируется динамически в game.js -->
+        </div>
+      </div>
+    </footer>
+
+    <!-- Всплывающий тост / результат глотка -->
+    <div class="toast-popup hidden" id="toast-popup"></div>
+  </div>
+
+  <!-- Стартовый мемный экран «ПЕРЕПЬЁШЬ ЕЛЬЦИНА? / НАЛИВАЙ ИЛИ ПРОИГРАЕШЬ!» -->
+  <div class="modal-backdrop" id="start-modal">
+    <div class="start-card baroque-frame">
+      <div class="crest-ornament">🦅 РЕЗИДЕНЦИЯ «ДОРОГО-БОГАТО» • 1996 🦅</div>
+      <h1 class="hero-title">
+        <span class="hero-sub">БОРИС ЕЛЬЦИН</span>
+        <span class="hero-main">ПЕРЕПЕЙ БОРЮ!</span>
+        <span class="hero-tagline">НАЛИВАЙ ИЛИ ПРОИГРАЕШЬ!</span>
+      </h1>
+      <div class="start-preview-row">
+        <img src="assets/crystal_glass.png" alt="Хрусталь" class="preview-glass" />
+        <div class="start-rules-box">
+          <p>Перед вами на столе <strong>три классические советские хрустальные рюмки</strong>:</p>
+          <ul>
+            <li>🔥 <strong>В одной — лютая Водка (40°)</strong>, бьющая по трезвости.</li>
+            <li>💧 <strong>В двух — чистая Минералка</strong> без газа (на глаз не отличить!).</li>
+            <li>🎲 Пьёте с Борей по очереди. Как только Водка выпита — наливают три новые рюмки!</li>
+            <li>🥒 Используй <strong>зажигалку, малосольный огурчик, колокольчик, молоток</strong> и <strong>карты 90-х</strong>, чтобы Боря ушёл под стол раньше тебя!</li>
+          </ul>
+        </div>
+        <img src="assets/crystal_glass.png" alt="Хрусталь" class="preview-glass" />
+      </div>
+      <button class="cta-gold-btn" id="btn-start-game">🥂 СЕСТЬ ЗА СТОЛ С БОРЕЙ!</button>
+    </div>
+  </div>
+
+  <!-- Модалка правил -->
+  <div class="modal-backdrop hidden" id="rules-modal">
+    <div class="start-card baroque-frame rules-card">
+      <h2 class="rules-heading">📜 УСТАВ КРЕМЛЁВСКОГО ЗАСТОЛЬЯ</h2>
+      <div class="rules-grid">
+        <div>
+          <h3>🥃 Три хрустальные рюмки</h3>
+          <p>В каждой раздаче на столе ровно <strong>1 рюмка с Водкой</strong> (+5 ‰, во второй фазе +6 ‰) и <strong>2 рюмки с Минералкой</strong> (0 ‰). Если попалась минералка — ты остаёшься трезвым, а шанс водки в оставшихся рюмках растёт (33% → 50% → 100%)!</p>
+        </div>
+        <div>
+          <h3>🔥 Предметы на столе</h3>
+          <p><strong>Зажигалка</strong> поджигает спирт (показывает, где водка). <strong>Огурчик</strong> отрезвляет на −4 ‰. <strong>Колокольчик</strong> путает Борю, заставляя его выпить сразу 2 рюмки вслепую. <strong>Молоток</strong> сбрасывает опасный стол и наливает заново.</p>
+        </div>
+        <div>
+          <h3>🃏 Козыри 90-х</h3>
+          <p><strong>Танк 1991</strong> удваивает градус водки на столе (×2!). <strong>Указ Бориса</strong> передаёт твой ход Ельцину (смертельно, если на столе осталась последняя рюмка с водкой!). <strong>Конституция 1993</strong> защищает тебя от водки на один глоток.</p>
+        </div>
+        <div>
+          <h3>👑 «Альтернативы Ельцину нет!»</h3>
+          <p>У Бори запас прочности <strong>22 ‰</strong> против твоих <strong>14 ‰</strong>, поэтому без хитрости его не перепить. Остерегайся его коронного второго дыхания!</p>
+        </div>
+      </div>
+      <button class="cta-gold-btn" id="btn-close-rules">ПОНЯЛ, НАЛИВАЙ!</button>
+    </div>
+  </div>
+
+  <!-- Финальный экран победы / поражения -->
+  <div class="modal-backdrop hidden" id="end-modal">
+    <div class="start-card baroque-frame end-card">
+      <div class="crest-ornament" id="end-kicker">ИТОГ ЗАСТОЛЬЯ</div>
+      <h2 class="end-title" id="end-title">ТЫ ПЕРЕПИЛ БОРЮ!</h2>
+      <p class="end-subtitle" id="end-subtitle">«Я устал... я ухожу... До свидания!»</p>
+      <div class="end-stats" id="end-stats"></div>
+      <button class="cta-gold-btn" id="btn-restart-game">🥂 НАЛИТЬ ПО НОВОЙ!</button>
+    </div>
+  </div>
+
+  <script src="js/audio.js"></script>
+  <script src="js/videoStage.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
