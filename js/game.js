@@ -17,7 +17,7 @@ const CARD_DEFS = {
   constitution: {
     id: 'constitution',
     title: 'КОНСТИТУЦИЯ • 1993',
-    sub: 'Иммунитет: следующая Водка не пьянит тебя',
+    sub: 'Иммунитет от следующей Водки в раунде',
     img: 'assets/card_art_constitution.jpg',
   },
 };
@@ -43,6 +43,8 @@ class PerepeiBoruGame {
     this.sfx = window.soundEngine;
 
     this.state = null;
+    this.timers = [];
+    this.matchToken = 0;
     this.captionTimer = null;
     this.toastTimer = null;
 
@@ -51,6 +53,24 @@ class PerepeiBoruGame {
     this.bindEvents();
     this.resetMatchState();
     this.renderAll();
+  }
+
+  // Безопасный планировщик таймеров с автоочисткой при рестарте / смене стола
+  schedule(fn, delayMs) {
+    const token = this.matchToken;
+    const id = setTimeout(() => {
+      this.timers = this.timers.filter((t) => t !== id);
+      if (this.matchToken !== token) return;
+      fn();
+    }, delayMs);
+    this.timers.push(id);
+    return id;
+  }
+
+  clearGameTimers() {
+    this.timers.forEach((id) => clearTimeout(id));
+    this.timers = [];
+    this.matchToken += 1;
   }
 
   cacheDom() {
@@ -68,6 +88,7 @@ class PerepeiBoruGame {
 
     this.roundLabelEl = document.getElementById('round-label');
     this.vodkaDmgTagEl = document.getElementById('vodka-dmg-tag');
+    this.turnBannerEl = document.getElementById('turn-banner');
     this.turnBannerTextEl = document.getElementById('turn-banner-text');
 
     this.memeCaptionEl = document.getElementById('meme-caption');
@@ -78,6 +99,7 @@ class PerepeiBoruGame {
       slot: document.getElementById(`glass-slot-${i}`),
       qmark: document.getElementById(`qmark-${i}`),
       peek: document.getElementById(`peek-${i}`),
+      bpick: document.getElementById(`bpick-${i}`),
       flame: document.getElementById(`flame-${i}`),
       bubbles: document.getElementById(`bubbles-${i}`),
       prob: document.getElementById(`prob-${i}`),
@@ -113,14 +135,13 @@ class PerepeiBoruGame {
     this.endStats = document.getElementById('end-stats');
 
     this.btnMute = document.getElementById('btn-mute');
-    this.btnMusic = document.getElementById('btn-music');
     this.btnRules = document.getElementById('btn-rules');
   }
 
   spawnDustMotes() {
     const layer = document.getElementById('dust-layer');
     if (!layer) return;
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 20; i++) {
       const m = document.createElement('div');
       m.className = 'dust-mote';
       m.style.left = `${Math.random() * 100}%`;
@@ -140,6 +161,7 @@ class PerepeiBoruGame {
     });
 
     document.getElementById('btn-restart-game').addEventListener('click', () => {
+      this.sfx.init();
       this.sfx.playCrystalClink(1.1);
       this.endModal.classList.add('hidden');
       this.startMatch();
@@ -155,14 +177,8 @@ class PerepeiBoruGame {
 
     this.btnMute.addEventListener('click', () => {
       const muted = this.sfx.toggleMute();
-      this.btnMute.textContent = muted ? '🔇 Тихо' : '🔊 Звук';
+      this.btnMute.textContent = muted ? '🔇' : '🔊';
       this.btnMute.classList.toggle('active', muted);
-    });
-
-    this.btnMusic.addEventListener('click', () => {
-      const on = this.sfx.toggleMusic();
-      this.btnMusic.textContent = on ? '🪗 Играет' : '🪗 Музыка';
-      this.btnMusic.classList.toggle('active', on);
     });
 
     this.glassSlots.forEach((g, idx) => {
@@ -180,6 +196,7 @@ class PerepeiBoruGame {
   }
 
   resetMatchState() {
+    this.clearGameTimers();
     this.state = {
       round: 1,
       phase: 1,
@@ -194,6 +211,7 @@ class PerepeiBoruGame {
       turn: 'player',
       busy: true,
       selectingLighter: false,
+      boryaTargetIdx: -1,
       gameOver: false,
       stats: {
         vodkasPlayer: 0,
@@ -218,37 +236,40 @@ class PerepeiBoruGame {
 
   startMatch() {
     this.resetMatchState();
+    this.fpOverlay.classList.add('hidden');
+    this.propFx.classList.add('hidden');
     this.stage.setDefaultIdle('idle_think');
     this.stage.playReaction('idle_think', { loop: true });
-    this.showMemeCaption('ПЕРЕПЬЁШЬ', 'ЕЛЬЦИНА?', 1600);
-    this.dealNewGlasses('player', true);
+    this.showMemeCaption('ПЕРЕПЬЁШЬ', 'ЕЛЬЦИНА?', 1500);
+    this.dealNewGlasses('player', { advanceRound: false });
   }
 
   canPlayerAct() {
-    return this.state && !this.state.busy && !this.state.gameOver && this.state.turn === 'player';
+    return Boolean(this.state && !this.state.busy && !this.state.gameOver && this.state.turn === 'player');
   }
 
-  dealNewGlasses(starter = 'player', isFirstRound = false) {
+  dealNewGlasses(starter = 'player', opts = {}) {
+    const { advanceRound = true } = opts;
     const s = this.state;
-    if (s.gameOver) return;
+    if (!s || s.gameOver) return;
 
-    if (!isFirstRound) {
+    if (advanceRound) {
       s.round += 1;
+      // В каждом чётном раунде официант подносит случайный предмет и свежий козырь 90-х
+      if (s.round % 2 === 0) {
+        const itemKeys = ['lighter', 'pickle', 'bell', 'gavel'];
+        const bonusItem = itemKeys[Math.floor(Math.random() * itemKeys.length)];
+        s.items[bonusItem] += 1;
+        this.grantRandomCard();
+        this.showToast('🍽️ Кремлёвский буфет: +1 предмет на стол и новый козырь 90-х!', 'neutral', 2000);
+      }
     }
+
     s.vodkaMult = 1;
     s.selectingLighter = false;
+    s.boryaTargetIdx = -1;
     s.busy = true;
 
-    // Каждые 2 раунда официант подносит случайный предмет и свежую карту 90-х!
-    if (!isFirstRound && s.round % 2 === 0) {
-      const itemKeys = ['lighter', 'pickle', 'bell', 'gavel'];
-      const bonusItem = itemKeys[Math.floor(Math.random() * itemKeys.length)];
-      s.items[bonusItem] += 1;
-      this.grantRandomCard();
-      this.showToast('🍽️ Кремлёвский буфет: +1 предмет на стол и новый козырь 90-х!', 'neutral', 2100);
-    }
-
-    // Ровно 1 Водка и 2 Минералки в случайных хрустальных рюмках
     const vodkaIdx = Math.floor(Math.random() * 3);
     s.glasses = [0, 1, 2].map((i) => ({
       isVodka: i === vodkaIdx,
@@ -260,11 +281,10 @@ class PerepeiBoruGame {
     this.renderAll();
     this.sfx.playPour();
 
-    // Визуальная тасовка трёх рюмок
     const animClasses = ['shuffling-left', 'shuffling-mid', 'shuffling-right'];
     this.glassSlots.forEach((g, i) => g.slot.classList.add(animClasses[i]));
 
-    setTimeout(() => {
+    this.schedule(() => {
       this.glassSlots.forEach((g, i) => g.slot.classList.remove(animClasses[i]));
       this.sfx.playCrystalClink(1.0);
 
@@ -278,19 +298,23 @@ class PerepeiBoruGame {
         s.turn = 'borya';
         this.turnBannerTextEl.textContent = '🕴️ ХОД БОРИ: Борис Николаевич присматривается к хрусталю...';
         this.renderAll();
-        setTimeout(() => this.runBoryaTurn(1), 650);
+        this.schedule(() => this.runBoryaTurn(1), 620);
       }
-    }, 620);
+    }, 600);
   }
 
+  // Стараемся выдавать разнообразные карты без лишних дубликатов
   grantRandomCard() {
-    if (this.state.hand.length >= 3) return;
-    const keys = Object.keys(CARD_DEFS);
-    const pick = keys[Math.floor(Math.random() * keys.length)];
-    this.state.hand.push(pick);
+    const s = this.state;
+    if (s.hand.length >= 3) return;
+    const allKeys = Object.keys(CARD_DEFS);
+    const missing = allKeys.filter((k) => !s.hand.includes(k));
+    const pool = missing.length > 0 ? missing : allKeys;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    s.hand.push(pick);
   }
 
-  // Вычисляем честные вероятности водки для каждой рюмки с учётом проверок Зажигалкой
+  // Честный расчёт вероятностей водки для каждой рюмки с учётом проверок Зажигалкой
   computeGlassProbabilities() {
     const glasses = this.state.glasses;
     const alive = glasses.map((g, i) => ({ ...g, i })).filter((g) => !g.consumed);
@@ -310,13 +334,17 @@ class PerepeiBoruGame {
     return probs;
   }
 
+  isTableFullyKnown() {
+    const probs = this.computeGlassProbabilities();
+    return this.state.glasses.every((g, i) => g.consumed || probs[i] === 100 || probs[i] === 0);
+  }
+
   onGlassClick(idx) {
     if (!this.canPlayerAct()) return;
     const s = this.state;
     const g = s.glasses[idx];
     if (!g || g.consumed) return;
 
-    // Режим проверки Зажигалкой
     if (s.selectingLighter) {
       if (g.peeked) {
         this.showToast('Эта рюмка уже проверена огнём! Выбери другую.', 'neutral', 1400);
@@ -332,16 +360,15 @@ class PerepeiBoruGame {
       this.stage.playReaction('squint_trick');
 
       if (g.isVodka) {
-        this.showToast('🔥 ВСПЫХНУЛО СИНИМ ПЛАМЕНЕМ! В этой рюмке — ВОДКА 40°!', 'vodka', 2200);
+        this.showToast('🔥 ВСПЫХНУЛО СИНИМ ПЛАМЕНЕМ! В этой рюмке — ВОДКА 40°!', 'vodka', 2100);
       } else {
-        this.showToast('💧 Огонь погас! В этой рюмке — чистая МИНЕРАЛКА!', 'water', 2200);
+        this.showToast('💧 Огонь погас! В этой рюмке — чистая МИНЕРАЛКА!', 'water', 2100);
       }
       this.turnBannerTextEl.textContent = '👉 ТВОЙ ХОД: тайна раскрыта — пей сам или подставь Борю!';
       this.renderAll();
       return;
     }
 
-    // Обычное выпивание рюмки игроком
     this.playerDrinkGlass(idx);
   }
 
@@ -357,7 +384,7 @@ class PerepeiBoruGame {
     this.turnBannerTextEl.textContent = '🥃 Опрокидываешь советскую хрустальную рюмку...';
     this.renderAll();
 
-    setTimeout(() => {
+    this.schedule(() => {
       if (g.isVodka) {
         s.stats.vodkasPlayer += 1;
         const rawDmg = s.baseVodkaDmg * s.vodkaMult;
@@ -366,42 +393,40 @@ class PerepeiBoruGame {
           s.playerShield = false;
           this.sfx.playDrinkReveal(false);
           this.stage.playReaction('squint_trick');
-          this.showMemeCaption('ЗАЩИЩЕНО', 'КОНСТИТУЦИЕЙ!', 1700);
-          this.showToast(`🛡️ КОНСТИТУЦИЯ 1993: Водка (${rawDmg} ‰) нейтрализована!`, 'water', 2400);
+          this.showMemeCaption('ЗАЩИЩЕНО', 'КОНСТИТУЦИЕЙ!', 1600);
+          this.showToast(`🛡️ КОНСТИТУЦИЯ 1993: Водка (${rawDmg} ‰) нейтрализована!`, 'water', 2300);
         } else {
           s.playerCur = Math.min(s.playerMax, s.playerCur + rawDmg);
           this.sfx.playDrinkReveal(true);
           this.triggerVodkaShake();
           this.stage.playReaction(s.phase === 2 ? 'white_cheer' : 'suit_dance');
-          this.showToast(`🔥 УХ, ВОДКА «СТОЛИЧНАЯ» 40°! Обжигает горло (+${rawDmg} ‰)!`, 'vodka', 2300);
+          this.showToast(`🔥 УХ, ВОДКА «СТОЛИЧНАЯ» 40°! Обжигает горло (+${rawDmg} ‰)!`, 'vodka', 2200);
         }
 
         this.renderAll();
 
         if (s.playerCur >= s.playerMax) {
-          setTimeout(() => this.finishMatch(false), 1200);
+          this.schedule(() => this.finishMatch(false), 1150);
           return;
         }
 
-        // Водка найдена — наливаем новую тройку рюмок, следующий раунд начинает Боря
-        setTimeout(() => this.dealNewGlasses('borya'), 1450);
+        this.schedule(() => this.dealNewGlasses('borya'), 1400);
       } else {
         s.stats.watersDrunk += 1;
         this.sfx.playDrinkReveal(false);
-        this.showToast('💧 ХОЛОДНАЯ МИНЕРАЛОЧКА! Пронесло (+0 ‰)!', 'water', 1800);
+        this.showToast('💧 ХОЛОДНАЯ МИНЕРАЛОЧКА! Пронесло (+0 ‰)!', 'water', 1750);
         this.renderAll();
 
-        // Переход хода к Боре на оставшихся рюмках
         s.turn = 'borya';
         this.turnBannerTextEl.textContent = '🕴️ Минералка! Теперь очередь Бори выбирать из оставшихся рюмок...';
-        setTimeout(() => this.runBoryaTurn(1), 1050);
+        this.schedule(() => this.runBoryaTurn(1), 1000);
       }
     }, 820);
   }
 
   runBoryaTurn(drinksRemaining = 1, isChainDrink = false) {
     const s = this.state;
-    if (s.gameOver) return;
+    if (!s || s.gameOver) return;
 
     const available = s.glasses
       .map((g, idx) => ({ g, idx }))
@@ -414,97 +439,97 @@ class PerepeiBoruGame {
 
     s.turn = 'borya';
     s.busy = true;
+    s.boryaTargetIdx = -1;
     this.renderAll();
 
     if (!isChainDrink) {
       this.stage.playReaction('idle_think', { loop: true });
       this.sfx.playVoice('reshenie');
-      this.showMemeCaption('ПРИНИМАЮ', 'РЕШЕНИЕ', 1350);
+      this.showMemeCaption('ПРИНИМАЮ', 'РЕШЕНИЕ', 1250);
       this.turnBannerTextEl.textContent = '🤔 Боря хмуро изучает рюмки: «Принимаю решение...»';
     } else {
-      this.turnBannerTextEl.textContent = '🔔 После звонка колокольчика Боря вслепую тянется за второй рюмкой!';
+      this.turnBannerTextEl.textContent = '🔔 Боря тянется за рюмкой со стола!';
     }
 
-    const thinkDelay = isChainDrink ? 550 : 1250;
+    const pick = available[Math.floor(Math.random() * available.length)];
+    const chosenGlass = s.glasses[pick.idx];
+    const thinkDelay = isChainDrink ? 420 : 1050;
 
-    setTimeout(() => {
-      if (s.gameOver) return;
+    // Шаг 1: Боря указывает на выбранную рюмку (подсветка на столе)
+    this.schedule(() => {
+      s.boryaTargetIdx = pick.idx;
+      this.sfx.playCrystalClink(1.18);
+      this.turnBannerTextEl.textContent = `👈 Боря выбрал рюмку №${pick.idx + 1} и поднимает её!`;
+      this.renderAll();
 
-      // Боря честно выбирает случайную из оставшихся рюмок
-      const pick = available[Math.floor(Math.random() * available.length)];
-      const chosenGlass = s.glasses[pick.idx];
-
-      // Запускаем реальное видео, где Борис Ельцин поднимает и залпом опрокидывает рюмку!
-      this.stage.playReaction('drink_shot');
-      this.turnBannerTextEl.textContent = `🥃 Борис Николаевич берёт рюмку №${pick.idx + 1} и пьёт до дна!`;
-
-      // В момент запрокидывания рюмки в видео (1.35 сек) раскрываем содержимое
-      setTimeout(() => {
-        if (s.gameOver) return;
+      // Шаг 2: Рюмка исчезает со стола ровно в момент, когда Боря подносит её к губам в видео!
+      this.schedule(() => {
+        s.boryaTargetIdx = -1;
         chosenGlass.consumed = true;
-        this.sfx.playCrystalClink(0.94);
+        this.stage.playReaction('drink_shot');
+        this.turnBannerTextEl.textContent = `🥃 Борис Николаевич опрокидывает рюмку №${pick.idx + 1} до дна!`;
+        this.renderAll();
 
-        if (chosenGlass.isVodka) {
-          s.stats.vodkasBorya += 1;
-          const dmg = s.baseVodkaDmg * s.vodkaMult;
-          s.boryaCur = Math.min(s.boryaMax, s.boryaCur + dmg);
-          this.sfx.playDrinkReveal(true);
-          this.renderAll();
+        // Шаг 3: В момент глотка раскрываем — Водка или Минералка
+        this.schedule(() => {
+          if (chosenGlass.isVodka) {
+            s.stats.vodkasBorya += 1;
+            const dmg = s.baseVodkaDmg * s.vodkaMult;
+            s.boryaCur = Math.min(s.boryaMax, s.boryaCur + dmg);
+            this.sfx.playDrinkReveal(true);
+            this.renderAll();
 
-          // Проверка финала или легендарного второго дыхания «АЛЬТЕРНАТИВЫ ЕЛЬЦИНУ НЕТ!»
-          if (s.boryaCur >= s.boryaMax) {
-            if (!s.secondWindUsed) {
-              this.triggerSecondWindCutscene(dmg);
-              return;
-            } else {
-              this.showToast(`🔥 БОРЯ ВЫПИЛ ВОДКУ (+${dmg} ‰) И ПЕРЕБРАЛ ЛИМИТ!`, 'vodka', 2400);
-              setTimeout(() => this.finishMatch(true), 1200);
+            if (s.boryaCur >= s.boryaMax) {
+              if (!s.secondWindUsed) {
+                this.triggerSecondWindCutscene();
+                return;
+              }
+              this.showToast(`🔥 БОРЯ ВЫПИЛ ВОДКУ (+${dmg} ‰) И ПЕРЕБРАЛ ЛИМИТ!`, 'vodka', 2300);
+              this.schedule(() => this.finishMatch(true), 1150);
               return;
             }
-          }
 
-          this.showToast(`🔥 БОРЯ НАРВАЛСЯ НА ВОДКУ! (+${dmg} ‰ опьянения)`, 'vodka', 2200);
+            this.showToast(`🔥 БОРЯ НАРВАЛСЯ НА ВОДКУ! (+${dmg} ‰ опьянения)`, 'vodka', 2100);
 
-          // Переход во Вторую фазу при 12+ промилле
-          if (s.boryaCur >= 12 && s.phase === 1) {
-            this.enterPhaseTwo();
-            setTimeout(() => this.dealNewGlasses('player'), 2300);
-            return;
-          }
+            if (s.boryaCur >= 12 && s.phase === 1) {
+              this.enterPhaseTwo();
+              this.schedule(() => this.dealNewGlasses('player'), 2200);
+              return;
+            }
 
-          setTimeout(() => {
-            this.stage.playReaction('loosen_tie');
-            this.showMemeCaption('КРЕПКАЯ,', 'ПОНИМАЕШЬ!', 1300);
-          }, 700);
+            this.schedule(() => {
+              this.stage.playReaction('loosen_tie');
+              this.showMemeCaption('КРЕПКАЯ,', 'ПОНИМАЕШЬ!', 1250);
+            }, 680);
 
-          setTimeout(() => this.dealNewGlasses('player'), 2100);
-        } else {
-          // Боре попалась минералка!
-          s.stats.watersDrunk += 1;
-          this.sfx.playDrinkReveal(false);
-          this.showToast('💧 Боре попалась МИНЕРАЛКА! (+0 ‰)', 'water', 1750);
-          this.renderAll();
-
-          const stillLeft = s.glasses.some((gl) => !gl.consumed);
-          if (drinksRemaining > 1 && stillLeft) {
-            setTimeout(() => this.runBoryaTurn(drinksRemaining - 1, true), 950);
-          } else if (stillLeft) {
-            setTimeout(() => {
-              s.turn = 'player';
-              s.busy = false;
-              this.stage.playReaction('point_you');
-              const remCnt = s.glasses.filter((gl) => !gl.consumed).length;
-              this.turnBannerTextEl.textContent =
-                remCnt === 1
-                  ? '⚠️ НА СТОЛЕ ОСТАЛАСЬ 1 РЮМКА (100% ВОДКА)! Используй молоток, указ, щит или пей!'
-                  : '👉 ТВОЙ ХОД: выбери из оставшихся рюмок!';
-              this.renderAll();
-            }, 950);
+            this.schedule(() => this.dealNewGlasses('player'), 2000);
           } else {
-            setTimeout(() => this.dealNewGlasses('player'), 1000);
+            s.stats.watersDrunk += 1;
+            this.sfx.playDrinkReveal(false);
+            this.showToast('💧 Боре попалась МИНЕРАЛКА! (+0 ‰)', 'water', 1700);
+            this.renderAll();
+
+            const stillLeft = s.glasses.some((gl) => !gl.consumed);
+            if (drinksRemaining > 1 && stillLeft) {
+              this.schedule(() => this.runBoryaTurn(drinksRemaining - 1, true), 900);
+            } else if (stillLeft) {
+              this.schedule(() => {
+                s.turn = 'player';
+                s.busy = false;
+                this.stage.playReaction('point_you');
+                const remCnt = s.glasses.filter((gl) => !gl.consumed).length;
+                this.turnBannerTextEl.textContent =
+                  remCnt === 1
+                    ? '⚠️ НА СТОЛЕ ОСТАЛАСЬ 1 РЮМКА (100% ВОДКА)! Используй молоток, указ, щит или пей!'
+                    : '👉 ТВОЙ ХОД: выбери из оставшихся рюмок!';
+                this.renderAll();
+              }, 900);
+            } else {
+              this.schedule(() => this.dealNewGlasses('player'), 950);
+            }
           }
-        }
-      }, 1350);
+        }, 1250);
+      }, 480);
     }, thinkDelay);
   }
 
@@ -515,52 +540,52 @@ class PerepeiBoruGame {
     this.stage.setDefaultIdle('white_cheer');
     this.stage.playReaction('loosen_tie');
     this.sfx.playVoice('zavtra');
-    this.showMemeCaption('ЗАВТРА БУДЕТ!', 'ГРАДУС ПОВЫШЕН: +6 ‰', 2200);
+    this.showMemeCaption('ЗАВТРА БУДЕТ!', 'ГРАДУС ПОВЫШЕН: +6 ‰', 2100);
     this.grantRandomCard();
     this.renderAll();
   }
 
-  // Каноничный мемный камбэк из мода: «ИМЕННО СЕГОДНЯ АЛЬТЕРНАТИВЫ ЕЛЬЦИНУ НЕТ!»
-  triggerSecondWindCutscene(lastHitDmg) {
+  triggerSecondWindCutscene() {
     const s = this.state;
     s.secondWindUsed = true;
     s.phase = 2;
     s.baseVodkaDmg = 6;
-    s.boryaCur = 17; // Остаётся на 1 точном ударе водки от поражения!
+    s.boryaCur = 17;
 
     this.stage.setDefaultIdle('white_cheer');
     this.stage.playReaction('boss_mics', { loop: true });
     this.sfx.playVoice('alternativy');
     this.triggerVodkaShake();
 
-    this.showMemeCaption('ИМЕННО СЕГОДНЯ', 'АЛЬТЕРНАТИВЫ ЕЛЬЦИНУ НЕТ!', 3200);
+    this.showMemeCaption('ИМЕННО СЕГОДНЯ', 'АЛЬТЕРНАТИВЫ ЕЛЬЦИНУ НЕТ!', 3100);
     this.showToast(
-      `🦅 ВТОРОЕ ДЫХАНИЕ ПРЕЗИДЕНТА! Боря устоял на ногах (17/22 ‰)! Ещё одна Водка — и он повержен!`,
+      '🦅 ВТОРОЕ ДЫХАНИЕ ПРЕЗИДЕНТА! Боря устоял (17/22 ‰)! Ещё одна Водка — и победа твоя!',
       'vodka',
-      3400
+      3200
     );
     this.turnBannerTextEl.textContent = '🦅 «Именно сегодня альтернативы Ельцину нет!» — Финальный раунд!';
     this.grantRandomCard();
     this.renderAll();
 
-    setTimeout(() => {
-      if (!s.gameOver) {
-        this.stage.playReaction('white_cheer', { loop: true });
-        this.dealNewGlasses('player');
-      }
-    }, 3350);
+    this.schedule(() => {
+      this.stage.playReaction('white_cheer', { loop: true });
+      this.dealNewGlasses('player');
+    }, 3300);
   }
 
-  // Применение предметов на столе
   onItemClick(key) {
     if (!this.canPlayerAct()) return;
     const s = this.state;
     if ((s.items[key] || 0) <= 0) return;
 
     if (key === 'lighter') {
+      if (!s.selectingLighter && this.isTableFullyKnown()) {
+        this.showToast('Ты уже на 100% знаешь, где водка! Побереги зажигалку!', 'neutral', 1700);
+        return;
+      }
       s.selectingLighter = !s.selectingLighter;
       this.turnBannerTextEl.textContent = s.selectingLighter
-        ? '🔥 ЗАЖИГАЛКА В РУКЕ: кликни по любой неизвестной рюмке, чтобы поджечь её!'
+        ? '🔥 ЗАЖИГАЛКА В РУКЕ: кликни по неизвестной рюмке, чтобы поджечь её!'
         : '👉 ТВОЙ ХОД: выбери рюмку или предмет!';
       this.renderAll();
       return;
@@ -577,10 +602,12 @@ class PerepeiBoruGame {
       s.stats.tricksUsed += 1;
       s.playerCur = Math.max(0, s.playerCur - 4);
       s.playerMax = Math.max(8, s.playerMax - 1);
+      // Если после уменьшения лимита текущее опьянение оказалось близко к новому лимиту, оставляем минимум 1 запас
+      s.playerCur = Math.min(s.playerCur, s.playerMax - 1);
       this.playPropVisual('assets/item_pickle.png');
       this.sfx.playPickleCrunch();
       this.stage.playReaction('squint_trick');
-      this.showToast('🥒 ХРУСТЬ! Малосольный огурчик снял −4 ‰ опьянения!', 'water', 2000);
+      this.showToast(`🥒 ХРУСТЬ! Малосольный огурчик снял −4 ‰ (лимит ${s.playerMax} ‰)!`, 'water', 2000);
       this.renderAll();
       return;
     }
@@ -592,11 +619,11 @@ class PerepeiBoruGame {
       this.playPropVisual('assets/item_bell.png');
       this.sfx.playBell();
       this.stage.playReaction('taiko_rage');
-      this.showMemeCaption('ЗВОНОК РЕГЛАМЕНТА!', 'БОРЯ ПЬЁТ ДВЕ ПОДРЯД!', 1700);
-      this.showToast('🔔 ЗВОНОК СПИКЕРА! Боря оглушён и пьёт сразу 2 рюмки со стола!', 'vodka', 2200);
+      this.showMemeCaption('ЗВОНОК СПИКЕРА!', 'БОРЯ ПЬЁТ ДВЕ ПОДРЯД!', 1600);
+      this.showToast('🔔 ЗВОНОК РЕГЛАМЕНТА! Боря оглушён и пьёт до 2 рюмок подряд!', 'vodka', 2100);
       this.renderAll();
 
-      setTimeout(() => this.runBoryaTurn(2, true), 1250);
+      this.schedule(() => this.runBoryaTurn(2, true), 1200);
       return;
     }
 
@@ -609,14 +636,13 @@ class PerepeiBoruGame {
       this.sfx.playVoice('dosvidaniya');
       this.stage.playReaction('squint_trick');
       this.showMemeCaption('МОЛОТОК СПИКЕРА:', 'ДО СВИДАНИЯ!', 1500);
-      this.showToast('🔨 «ДО СВИДАНИЯ!» — старые рюмки убраны, наливаем 3 свежие!', 'neutral', 2000);
+      this.showToast('🔨 «ДО СВИДАНИЯ!» — старые рюмки убраны, наливаем 3 свежие!', 'neutral', 1900);
       this.renderAll();
 
-      setTimeout(() => this.dealNewGlasses('player', true), 1350);
+      this.schedule(() => this.dealNewGlasses('player', { advanceRound: false }), 1300);
     }
   }
 
-  // Розыгрыш карт 90-х
   onCardClick(handIndex) {
     if (!this.canPlayerAct()) return;
     const s = this.state;
@@ -638,8 +664,8 @@ class PerepeiBoruGame {
       const totalDmg = s.baseVodkaDmg * s.vodkaMult;
       this.sfx.playGavel();
       this.stage.playReaction('taiko_rage');
-      this.showMemeCaption('ТАНК • АВГУСТ 1991', `ВОДКА УСИЛЕНА ДО +${totalDmg} ‰!`, 1850);
-      this.showToast(`🪖 ТАНК 1991: в водку плеснули спирт «Рояль»! Урон рюмки: +${totalDmg} ‰!`, 'vodka', 2300);
+      this.showMemeCaption('ТАНК • АВГУСТ 1991', `ВОДКА УСИЛЕНА: +${totalDmg} ‰!`, 1800);
+      this.showToast(`🪖 ТАНК 1991: в водку плеснули спирт «Рояль»! Урон рюмки: +${totalDmg} ‰!`, 'vodka', 2200);
       this.renderAll();
       return;
     }
@@ -648,7 +674,7 @@ class PerepeiBoruGame {
       s.playerShield = true;
       this.sfx.playCrystalClink(1.4);
       this.showMemeCaption('КОНСТИТУЦИЯ 1993', 'НЕПРИКОСНОВЕННОСТЬ!', 1600);
-      this.showToast('📕 КОНСТИТУЦИЯ 1993: золотой иммунитет защитит тебя от следующей Водки!', 'water', 2200);
+      this.showToast('📕 КОНСТИТУЦИЯ 1993: иммунитет защитит тебя от следующей Водки!', 'water', 2100);
       this.renderAll();
       return;
     }
@@ -656,16 +682,17 @@ class PerepeiBoruGame {
     if (cardId === 'decree') {
       s.busy = true;
       this.sfx.playVoice('reshenie');
-      this.showMemeCaption('УКАЗ ПРЕЗИДЕНТА', 'ХОД ПЕРЕДАН БОРЕ!', 1600);
-      this.showToast('📜 УКАЗ №1400: ты передал свой ход Борису Николаевичу!', 'neutral', 2000);
+      this.showMemeCaption('УКАЗ ПРЕЗИДЕНТА', 'ХОД ПЕРЕДАН БОРЕ!', 1550);
+      this.showToast('📜 УКАЗ №1400: ты передал свой ход Борису Николаевичу!', 'neutral', 1950);
       this.renderAll();
 
-      setTimeout(() => this.runBoryaTurn(1, true), 950);
+      this.schedule(() => this.runBoryaTurn(1, true), 900);
     }
   }
 
   finishMatch(playerWon) {
     const s = this.state;
+    this.clearGameTimers();
     s.gameOver = true;
     s.busy = true;
 
@@ -696,21 +723,21 @@ class PerepeiBoruGame {
   playFirstPersonDrink() {
     this.fpOverlay.classList.remove('hidden');
     this.fpGlassImg.style.animation = 'none';
-    // Форсируем перезапуск CSS анимации
     void this.fpGlassImg.offsetWidth;
     this.fpGlassImg.style.animation = '';
-    setTimeout(() => {
+    this.schedule(() => {
       this.fpOverlay.classList.add('hidden');
     }, 980);
   }
 
   playPropVisual(imgSrc) {
-    this.propFxImg.src = imgSrc;
+    const resolve = window.resolveAsset || ((p) => p);
+    this.propFxImg.src = resolve(imgSrc);
     this.propFx.classList.remove('hidden');
     this.propFx.style.animation = 'none';
     void this.propFx.offsetWidth;
     this.propFx.style.animation = '';
-    setTimeout(() => {
+    this.schedule(() => {
       this.propFx.classList.add('hidden');
     }, 920);
   }
@@ -738,8 +765,10 @@ class PerepeiBoruGame {
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastEl.textContent = msg;
     this.toastEl.className = `toast-popup ${type}`;
+    if (this.turnBannerEl) this.turnBannerEl.style.visibility = 'hidden';
     this.toastTimer = setTimeout(() => {
       this.toastEl.classList.add('hidden');
+      if (this.turnBannerEl) this.turnBannerEl.style.visibility = 'visible';
     }, duration);
   }
 
@@ -755,7 +784,6 @@ class PerepeiBoruGame {
     const s = this.state;
     if (!s) return;
 
-    // Счётчики и шкалы БОРЯ / ТЫ
     this.boryaCurEl.textContent = s.boryaCur;
     this.boryaMaxEl.textContent = s.boryaMax;
     this.boryaBarEl.style.width = `${Math.min(100, (s.boryaCur / s.boryaMax) * 100)}%`;
@@ -767,31 +795,34 @@ class PerepeiBoruGame {
     this.playerRankEl.textContent = this.getRankText(PLAYER_RANKS, s.playerCur);
     this.shieldBadgeEl.classList.toggle('hidden', !s.playerShield);
 
-    // Эффект опьянения камеры игрока
     const ratio = s.playerCur / s.playerMax;
-    const blurPx = ratio > 0.55 ? ((ratio - 0.55) * 3.2).toFixed(2) : '0';
+    const blurPx = ratio > 0.55 ? ((ratio - 0.55) * 3.0).toFixed(2) : '0';
     document.documentElement.style.setProperty('--drunk-blur', `${blurPx}px`);
     this.viewport.classList.toggle('tipsy-sway', ratio >= 0.45 && ratio < 0.78);
     this.viewport.classList.toggle('heavy-sway', ratio >= 0.78);
 
-    // Раунд и ставки
-    this.roundLabelEl.textContent = s.phase === 2 ? `РАУНД ${s.round} • ФАЗА II` : `РАУНД ${s.round}`;
+    this.roundLabelEl.textContent = s.phase === 2 ? `РАУНД ${s.round} • II` : `РАУНД ${s.round}`;
     const curDmg = s.baseVodkaDmg * s.vodkaMult;
     this.vodkaDmgTagEl.textContent =
       s.vodkaMult > 1 ? `🔥 ВОДКА ×${s.vodkaMult}: +${curDmg} ‰` : `ВОДКА: +${curDmg} ‰`;
     this.vodkaDmgTagEl.classList.toggle('boosted', s.vodkaMult > 1);
 
-    // Три советские хрустальные рюмки
     const probs = this.computeGlassProbabilities();
     const canClick = this.canPlayerAct();
 
     this.glassSlots.forEach((ui, i) => {
       const g = s.glasses[i];
+      const isBoryaTarget = s.boryaTargetIdx === i && !g.consumed;
       ui.slot.classList.toggle('consumed', g.consumed);
       ui.slot.classList.toggle('disabled', !canClick);
+      ui.slot.classList.toggle('borya-target', isBoryaTarget);
+      ui.bpick.classList.toggle('hidden', !isBoryaTarget);
       ui.slot.classList.toggle('lighter-target', canClick && s.selectingLighter && !g.peeked && !g.consumed);
 
-      if (g.peeked && !g.consumed) {
+      if (isBoryaTarget) {
+        ui.qmark.classList.add('hidden');
+        ui.peek.classList.add('hidden');
+      } else if (g.peeked && !g.consumed) {
         ui.qmark.classList.add('hidden');
         ui.peek.classList.remove('hidden');
         if (g.isVodka) {
@@ -809,7 +840,7 @@ class PerepeiBoruGame {
         ui.qmark.classList.remove('hidden');
         ui.peek.classList.add('hidden');
         ui.flame.classList.add('hidden');
-        ui.bubbles.classList.add('hidden');
+        ui.bubbles.classList.remove('hidden');
       }
 
       if (!g.consumed) {
@@ -825,7 +856,6 @@ class PerepeiBoruGame {
       }
     });
 
-    // Предметы на столе
     Object.entries(this.itemBtns).forEach(([key, btn]) => {
       const count = s.items[key] || 0;
       this.itemCnts[key].textContent = count;
@@ -833,22 +863,23 @@ class PerepeiBoruGame {
       btn.classList.toggle('selected', key === 'lighter' && s.selectingLighter);
     });
 
-    // Рука карт 90-х
     this.cardsHandEl.innerHTML = '';
     if (s.hand.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'empty-hand-msg';
-      empty.textContent = 'Козыри сыграны — новые поднесут в чётном раунде!';
+      empty.textContent = 'Новые козыри поднесут в чётном раунде!';
       this.cardsHandEl.appendChild(empty);
     } else {
+      const resolve = window.resolveAsset || ((p) => p);
       s.hand.forEach((cardId, idx) => {
         const def = CARD_DEFS[cardId];
         if (!def) return;
         const btn = document.createElement('button');
         btn.className = 'meme-card';
+        btn.title = `${def.title}: ${def.sub}`;
         btn.disabled = !canClick;
         btn.innerHTML = `
-          <img src="${def.img}" alt="${def.title}" class="meme-card-thumb" draggable="false" />
+          <img src="${resolve(def.img)}" alt="${def.title}" class="meme-card-thumb" draggable="false" />
           <div class="meme-card-text">
             <span class="meme-card-title">${def.title}</span>
             <span class="meme-card-sub">${def.sub}</span>

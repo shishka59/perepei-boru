@@ -23,11 +23,9 @@ class BoryaVideoStage {
     this.vidB = this.createVideoEl();
 
     this.fadeStart = 0;
-    this.fadeDuration = 170;
+    this.fadeDuration = 160;
     this.fading = false;
     this.onClipEnded = null;
-
-    this.vidA.addEventListener('ended', () => this.handleEnded());
 
     this.gl = null;
     this.use2DFallback = false;
@@ -41,12 +39,25 @@ class BoryaVideoStage {
     v.muted = true;
     v.playsInline = true;
     v.preload = 'auto';
-    v.crossOrigin = 'anonymous';
+    if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+      v.crossOrigin = 'anonymous';
+    }
+    v.dataset.clipName = '';
     return v;
   }
 
   async preloadBlobs() {
-    // Сразу запускаем дефолтный idle напрямую, пока остальные подгружаются в память
+    if (window.__BLOB_ASSETS__) {
+      this.clips.forEach((name) => {
+        const key = `assets/video/${name}.mp4`;
+        if (window.__BLOB_ASSETS__[key]) {
+          this.blobUrls[name] = window.__BLOB_ASSETS__[key];
+        }
+      });
+      this.playReaction('idle_think', { loop: true, immediate: true });
+      return;
+    }
+
     this.playReaction('idle_think', { loop: true, immediate: true });
 
     await Promise.all(
@@ -57,14 +68,15 @@ class BoryaVideoStage {
           const blob = await resp.blob();
           this.blobUrls[name] = URL.createObjectURL(blob);
         } catch (_) {
-          // Оставляем прямой путь при ошибке fetch
+          // Фоллбэк на прямой URL
         }
       })
     );
   }
 
   getSrc(name) {
-    return this.blobUrls[name] || `assets/video/${name}.mp4`;
+    const resolve = window.resolveAsset || ((p) => p);
+    return this.blobUrls[name] || resolve(`assets/video/${name}.mp4`);
   }
 
   setDefaultIdle(name) {
@@ -79,25 +91,35 @@ class BoryaVideoStage {
       return;
     }
 
-    // Перекладываем текущий кадр в vidB для мягкого кроссфейда
+    // Очищаем обработчики на обоих плеерах перед свопом, чтобы уходящий клип никогда не обрывал новый!
+    this.vidA.onended = null;
+    this.vidB.onended = null;
+
     if (!immediate && this.currentClip && this.vidA.readyState >= 2) {
       const prevVid = this.vidB;
       this.vidB = this.vidA;
       this.vidA = prevVid;
-      this.vidA.onended = () => this.handleEnded();
-      this.vidB.onended = null;
       this.fading = true;
       this.fadeStart = performance.now();
-    } else {
-      this.vidA.onended = () => this.handleEnded();
     }
 
     this.currentClip = name;
     this.onClipEnded = loop ? null : onEnded;
     this.vidA.loop = loop;
+    if (!loop) {
+      const activeEl = this.vidA;
+      activeEl.onended = () => {
+        if (this.vidA === activeEl) {
+          this.handleEnded();
+        }
+      };
+    }
+
     const targetSrc = this.getSrc(name);
-    if (this.vidA.src !== targetSrc) {
+    if (this.vidA.dataset.clipName !== name || this.vidA.dataset.srcUrl !== targetSrc) {
       this.vidA.src = targetSrc;
+      this.vidA.dataset.clipName = name;
+      this.vidA.dataset.srcUrl = targetSrc;
     }
     this.vidA.currentTime = 0;
     this.vidA.play().catch(() => {});
@@ -268,17 +290,17 @@ class BoryaVideoStage {
     const gl = this.gl;
     if (!gl) return;
 
+    if (this.vidA.readyState < 2) {
+      return;
+    }
+
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
-    if (this.vidA.readyState >= 2) {
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.texA);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.vidA);
-    } else {
-      return;
-    }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.texA);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.vidA);
 
     let mix = 1.0;
     let hasB = 0.0;
