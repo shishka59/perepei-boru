@@ -324,7 +324,14 @@ class BoryaVideoStage {
 
   startRenderLoop() {
     const tick = () => {
-      this.renderFrame();
+      try {
+        this.renderFrame();
+      } catch (_) {
+        if (!this.use2DFallback) {
+          this.gl = null;
+          this.init2DFallback();
+        }
+      }
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);

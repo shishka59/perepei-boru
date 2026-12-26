@@ -6,12 +6,18 @@ class SoundEngine {
     this.bgmBaseVol = 0.28;
     this.bgmDuckedVol = 0.10;
     this.bgmStarted = false;
+    this.userActivated = false;
 
     const resolve = window.resolveAsset || ((p) => p);
     this.bgm = new Audio(resolve('assets/audio/bgm.mp3'));
     this.bgm.loop = true;
     this.bgm.preload = 'auto';
     this.bgm.volume = this.bgmBaseVol;
+    this.bgm.addEventListener('canplay', () => {
+      if (this.userActivated && !this.muted && this.bgm.paused) {
+        this.bgm.play().catch(() => {});
+      }
+    });
 
     this.voices = {
       reshenie: new Audio(resolve('assets/audio/prinimayu_reshenie.mp3')),
@@ -38,6 +44,7 @@ class SoundEngine {
   }
 
   init() {
+    this.userActivated = true;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) this.ctx = new AudioCtx();

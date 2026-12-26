@@ -193,6 +193,31 @@ class PerepeiBoruGame {
     Object.entries(this.itemBtns).forEach(([key, btn]) => {
       btn.addEventListener('click', () => this.onItemClick(key));
     });
+
+    window.addEventListener('keydown', (e) => {
+      if (!this.rulesModal.classList.contains('hidden') && e.key === 'Escape') {
+        this.rulesModal.classList.add('hidden');
+        return;
+      }
+      if (!this.startModal.classList.contains('hidden') && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        document.getElementById('btn-start-game').click();
+        return;
+      }
+      if (!this.endModal.classList.contains('hidden') && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        document.getElementById('btn-restart-game').click();
+        return;
+      }
+      if (e.key === 'Escape' && this.state && this.state.selectingLighter) {
+        this.state.selectingLighter = false;
+        this.renderAll();
+        return;
+      }
+      if (['1', '2', '3'].includes(e.key) && this.canPlayerAct()) {
+        this.onGlassClick(Number(e.key) - 1);
+      }
+    });
   }
 
   resetMatchState() {
