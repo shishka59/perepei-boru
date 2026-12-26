@@ -47,17 +47,6 @@ class BoryaVideoStage {
   }
 
   async preloadBlobs() {
-    if (window.__BLOB_ASSETS__) {
-      this.clips.forEach((name) => {
-        const key = `assets/video/${name}.mp4`;
-        if (window.__BLOB_ASSETS__[key]) {
-          this.blobUrls[name] = window.__BLOB_ASSETS__[key];
-        }
-      });
-      this.playReaction('idle_think', { loop: true, immediate: true });
-      return;
-    }
-
     this.playReaction('idle_think', { loop: true, immediate: true });
 
     await Promise.all(
@@ -75,8 +64,7 @@ class BoryaVideoStage {
   }
 
   getSrc(name) {
-    const resolve = window.resolveAsset || ((p) => p);
-    return this.blobUrls[name] || resolve(`assets/video/${name}.mp4`);
+    return this.blobUrls[name] || `assets/video/${name}.mp4`;
   }
 
   setDefaultIdle(name) {

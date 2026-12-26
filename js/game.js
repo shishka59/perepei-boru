@@ -756,8 +756,7 @@ class PerepeiBoruGame {
   }
 
   playPropVisual(imgSrc) {
-    const resolve = window.resolveAsset || ((p) => p);
-    this.propFxImg.src = resolve(imgSrc);
+    this.propFxImg.src = imgSrc;
     this.propFx.classList.remove('hidden');
     this.propFx.style.animation = 'none';
     void this.propFx.offsetWidth;
@@ -895,7 +894,6 @@ class PerepeiBoruGame {
       empty.textContent = 'Новые козыри поднесут в чётном раунде!';
       this.cardsHandEl.appendChild(empty);
     } else {
-      const resolve = window.resolveAsset || ((p) => p);
       s.hand.forEach((cardId, idx) => {
         const def = CARD_DEFS[cardId];
         if (!def) return;
@@ -904,7 +902,7 @@ class PerepeiBoruGame {
         btn.title = `${def.title}: ${def.sub}`;
         btn.disabled = !canClick;
         btn.innerHTML = `
-          <img src="${resolve(def.img)}" alt="${def.title}" class="meme-card-thumb" draggable="false" />
+          <img src="${def.img}" alt="${def.title}" class="meme-card-thumb" draggable="false" />
           <div class="meme-card-text">
             <span class="meme-card-title">${def.title}</span>
             <span class="meme-card-sub">${def.sub}</span>

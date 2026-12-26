@@ -8,8 +8,7 @@ class SoundEngine {
     this.bgmStarted = false;
     this.userActivated = false;
 
-    const resolve = window.resolveAsset || ((p) => p);
-    this.bgm = new Audio(resolve('assets/audio/bgm.mp3'));
+    this.bgm = new Audio('assets/audio/bgm.mp3');
     this.bgm.loop = true;
     this.bgm.preload = 'auto';
     this.bgm.volume = this.bgmBaseVol;
@@ -20,10 +19,10 @@ class SoundEngine {
     });
 
     this.voices = {
-      reshenie: new Audio(resolve('assets/audio/prinimayu_reshenie.mp3')),
-      alternativy: new Audio(resolve('assets/audio/alternativy_net.mp3')),
-      zavtra: new Audio(resolve('assets/audio/zavtra_budet.mp3')),
-      dosvidaniya: new Audio(resolve('assets/audio/do_svidaniya.mp3')),
+      reshenie: new Audio('assets/audio/prinimayu_reshenie.mp3'),
+      alternativy: new Audio('assets/audio/alternativy_net.mp3'),
+      zavtra: new Audio('assets/audio/zavtra_budet.mp3'),
+      dosvidaniya: new Audio('assets/audio/do_svidaniya.mp3'),
     };
 
     Object.values(this.voices).forEach((a) => {
