@@ -1,22 +1,40 @@
-// Звуковой движок «Перепей Борю»: советский хрусталь, наливание, закуска и реальные реплики Б. Н. Ельцина
+// Звуковой движок «Перепей Борю»: оригинальный трек DEMON'S SHOT, советский хрусталь, закуска и реплики Б. Н. Ельцина
 class SoundEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
-    this.musicOn = false;
-    this.musicTimer = null;
-    this.musicStep = 0;
+    this.bgmBaseVol = 0.28;
+    this.bgmDuckedVol = 0.10;
+    this.bgmStarted = false;
+
+    const resolve = window.resolveAsset || ((p) => p);
+    this.bgm = new Audio(resolve('assets/audio/bgm.mp3'));
+    this.bgm.loop = true;
+    this.bgm.preload = 'auto';
+    this.bgm.volume = this.bgmBaseVol;
 
     this.voices = {
-      reshenie: new Audio('assets/audio/prinimayu_reshenie.mp3'),
-      alternativy: new Audio('assets/audio/alternativy_net.mp3'),
-      zavtra: new Audio('assets/audio/zavtra_budet.mp3'),
-      dosvidaniya: new Audio('assets/audio/do_svidaniya.mp3'),
+      reshenie: new Audio(resolve('assets/audio/prinimayu_reshenie.mp3')),
+      alternativy: new Audio(resolve('assets/audio/alternativy_net.mp3')),
+      zavtra: new Audio(resolve('assets/audio/zavtra_budet.mp3')),
+      dosvidaniya: new Audio(resolve('assets/audio/do_svidaniya.mp3')),
     };
+
     Object.values(this.voices).forEach((a) => {
       a.preload = 'auto';
-      a.volume = 0.92;
+      a.volume = 0.96;
+      a.addEventListener('ended', () => this.restoreBgmVolume());
+      a.addEventListener('pause', () => this.restoreBgmVolume());
     });
+
+    // Автостарт фоновой музыки при любом первом клике/нажатии в окне
+    const unlockAudio = () => {
+      this.startBgm();
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    };
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio, { passive: true });
   }
 
   init() {
@@ -27,45 +45,55 @@ class SoundEngine {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume();
     }
+    this.startBgm();
+  }
+
+  startBgm() {
+    if (this.muted) return;
+    if (this.bgm.paused) {
+      this.bgm.play().then(() => {
+        this.bgmStarted = true;
+      }).catch(() => {});
+    }
+  }
+
+  restoreBgmVolume() {
+    const anySpeaking = Object.values(this.voices).some((v) => !v.paused && !v.ended);
+    if (!anySpeaking) {
+      this.bgm.volume = this.bgmBaseVol;
+    }
   }
 
   toggleMute() {
     this.muted = !this.muted;
+    this.bgm.muted = this.muted;
     Object.values(this.voices).forEach((a) => {
       a.muted = this.muted;
     });
-    if (this.muted && this.musicOn) {
-      this.stopMusicLoop();
-    } else if (!this.muted && this.musicOn) {
-      this.startMusicLoop();
+    if (!this.muted) {
+      this.startBgm();
     }
     return this.muted;
-  }
-
-  toggleMusic() {
-    this.init();
-    this.musicOn = !this.musicOn;
-    if (this.musicOn && !this.muted) {
-      this.startMusicLoop();
-    } else {
-      this.stopMusicLoop();
-    }
-    return this.musicOn;
   }
 
   playVoice(key) {
     if (this.muted) return;
     const clip = this.voices[key];
     if (!clip) return;
-    // Останавливаем предыдущую реплику, чтобы голоса не накладывались
+
     Object.values(this.voices).forEach((a) => {
-      if (!a.paused) {
+      if (a !== clip && !a.paused) {
         a.pause();
         a.currentTime = 0;
       }
     });
+
+    // Приглушаем фоновую музыку, чтобы голос Бориса Николаевича звучал максимально чётко
+    this.bgm.volume = this.bgmDuckedVol;
     clip.currentTime = 0;
-    clip.play().catch(() => {});
+    clip.play().catch(() => {
+      this.restoreBgmVolume();
+    });
   }
 
   // Звон советского хрусталя Гусь-Хрустальный
@@ -76,10 +104,10 @@ class SoundEngine {
 
     const now = this.ctx.currentTime;
     const partials = [
-      { freq: 2460 * pitchMult, amp: 0.16, decay: 0.65 },
-      { freq: 3715 * pitchMult, amp: 0.11, decay: 0.48 },
-      { freq: 5180 * pitchMult, amp: 0.06, decay: 0.32 },
-      { freq: 6890 * pitchMult, amp: 0.03, decay: 0.18 },
+      { freq: 2460 * pitchMult, amp: 0.15, decay: 0.62 },
+      { freq: 3715 * pitchMult, amp: 0.10, decay: 0.45 },
+      { freq: 5180 * pitchMult, amp: 0.055, decay: 0.30 },
+      { freq: 6890 * pitchMult, amp: 0.025, decay: 0.16 },
     ];
 
     partials.forEach((p) => {
@@ -129,7 +157,6 @@ class SoundEngine {
     if (!this.ctx) return;
 
     const now = this.ctx.currentTime;
-    // Глоток
     const gulp = this.ctx.createOscillator();
     const gGain = this.ctx.createGain();
     gulp.type = 'sine';
@@ -143,27 +170,25 @@ class SoundEngine {
     gulp.stop(now + 0.16);
 
     if (isVodka) {
-      // Обжигающий удар 40° + низкий бас
       const boom = this.ctx.createOscillator();
       const bGain = this.ctx.createGain();
       boom.type = 'sawtooth';
       boom.frequency.setValueAtTime(135, now + 0.16);
       boom.frequency.exponentialRampToValueAtTime(46, now + 0.58);
-      bGain.gain.setValueAtTime(0.22, now + 0.16);
+      bGain.gain.setValueAtTime(0.21, now + 0.16);
       bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
       boom.connect(bGain);
       bGain.connect(this.ctx.destination);
       boom.start(now + 0.16);
       boom.stop(now + 0.62);
     } else {
-      // Освежающий аккорд минералки
       [587.33, 783.99, 1046.5].forEach((freq, idx) => {
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
         osc.type = 'sine';
         const t = now + 0.14 + idx * 0.045;
         osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.09, t);
+        gain.gain.setValueAtTime(0.085, t);
         gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
         osc.connect(gain);
         gain.connect(this.ctx.destination);
@@ -180,7 +205,7 @@ class SoundEngine {
     if (!this.ctx) return;
 
     const now = this.ctx.currentTime;
-    const bufferSize = this.ctx.sampleRate * 0.22;
+    const bufferSize = Math.floor(this.ctx.sampleRate * 0.22);
     const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {
@@ -269,54 +294,6 @@ class SoundEngine {
     g.connect(this.ctx.destination);
     osc.start(now);
     osc.stop(now + 0.18);
-  }
-
-  // Лёгкий застольный синт-баян 90-х в фоне (по кнопке Музыка)
-  startMusicLoop() {
-    this.stopMusicLoop();
-    if (!this.ctx) return;
-    const bassNotes = [110, 110, 146.83, 130.81, 164.81, 146.83, 130.81, 98.0];
-    const leadNotes = [440, 523.25, 587.33, 523.25, 659.25, 587.33, 523.25, 493.88];
-
-    this.musicTimer = setInterval(() => {
-      if (this.muted || !this.musicOn || !this.ctx) return;
-      const now = this.ctx.currentTime;
-      const idx = this.musicStep % bassNotes.length;
-      this.musicStep++;
-
-      const bOsc = this.ctx.createOscillator();
-      const bGain = this.ctx.createGain();
-      bOsc.type = 'triangle';
-      bOsc.frequency.setValueAtTime(bassNotes[idx], now);
-      bGain.gain.setValueAtTime(0.055, now);
-      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-      bOsc.connect(bGain);
-      bGain.connect(this.ctx.destination);
-      bOsc.start(now);
-      bOsc.stop(now + 0.23);
-
-      const lOsc = this.ctx.createOscillator();
-      const lGain = this.ctx.createGain();
-      lOsc.type = 'sawtooth';
-      lOsc.frequency.setValueAtTime(leadNotes[idx], now + 0.12);
-      const filt = this.ctx.createBiquadFilter();
-      filt.type = 'lowpass';
-      filt.frequency.value = 1200;
-      lGain.gain.setValueAtTime(0.025, now + 0.12);
-      lGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.26);
-      lOsc.connect(filt);
-      filt.connect(lGain);
-      lGain.connect(this.ctx.destination);
-      lOsc.start(now + 0.12);
-      lOsc.stop(now + 0.27);
-    }, 260);
-  }
-
-  stopMusicLoop() {
-    if (this.musicTimer) {
-      clearInterval(this.musicTimer);
-      this.musicTimer = null;
-    }
   }
 }
 
