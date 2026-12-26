@@ -341,10 +341,10 @@ html, body {
 
 .borya-stage-wrap {
   position: absolute;
-  bottom: 24%;
+  bottom: clamp(168px, 25.2vh, 228px);
   left: 50%;
   transform: translateX(-50%);
-  width: min(46vh, 430px);
+  width: min(49vh, 440px);
   aspect-ratio: 540 / 640;
   z-index: 5;
   pointer-events: none;
@@ -363,14 +363,14 @@ html, body {
 /* Мемная крупная подпись как в видео (ПРИНИМАЮ РЕШЕНИЕ / АЛЬТЕРНАТИВЫ ЕЛЬЦИНУ НЕТ) */
 .meme-caption {
   position: absolute;
-  bottom: 18%;
+  bottom: clamp(235px, 34vh, 315px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  z-index: 16;
+  z-index: 28;
   pointer-events: none;
   animation: captionPop 0.22s cubic-bezier(0.18, 0.89, 0.32, 1.28);
 }
@@ -432,12 +432,13 @@ html, body {
 .table-zone {
   position: relative;
   width: 100%;
-  max-width: 1260px;
-  height: min(39vh, 330px);
+  max-width: 1360px;
+  height: clamp(220px, 32vh, 285px);
   z-index: 12;
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  overflow: visible;
 }
 
 .feast-table-img {
@@ -445,11 +446,10 @@ html, body {
   bottom: 0;
   left: 50%;
   transform: translateX(-50%);
-  width: 104%;
-  max-width: 1320px;
-  height: 100%;
-  object-fit: cover;
-  object-position: center bottom;
+  width: 100%;
+  max-width: 1360px;
+  height: auto;
+  max-height: 45vh;
   pointer-events: none;
   z-index: 1;
   filter: contrast(1.05) saturate(1.06);
@@ -462,7 +462,7 @@ html, body {
   justify-content: center;
   align-items: flex-end;
   gap: clamp(32px, 7.5vw, 105px);
-  margin-bottom: clamp(22px, 4.2vh, 44px);
+  margin-bottom: clamp(14px, 2.8vh, 28px);
 }
 
 .glass-slot {
@@ -885,14 +885,14 @@ html, body {
 /* Всплывающее уведомление-тост */
 .toast-popup {
   position: fixed;
-  top: 20%;
+  top: 13.5%;
   left: 50%;
   transform: translateX(-50%);
   z-index: 60;
-  padding: 10px 24px;
+  padding: 8px 22px;
   border-radius: 12px;
   font-weight: 800;
-  font-size: clamp(0.95rem, 1.6vw, 1.2rem);
+  font-size: clamp(0.88rem, 1.4vw, 1.08rem);
   text-align: center;
   border: 2px solid var(--gold-bright);
   background: rgba(28, 10, 4, 0.95);
